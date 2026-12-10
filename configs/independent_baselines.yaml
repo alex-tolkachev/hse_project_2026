@@ -1,0 +1,78 @@
+# Путь относительно файла плана.
+augmentation_groups: augmentations.yaml
+
+preview:
+  fold: 0
+  batches: 2
+  batch_size: 4
+
+defaults:
+  seed: 42
+  encoder: resnet18
+  pretrained: true
+  size: 256
+  loader:
+    batch_size: 8
+    num_workers: 0
+    pin_memory: false
+  optimizer:
+    name: AdamW
+    lr: 0.0003
+    weight_decay: 0.01
+  trainer:
+    max_epochs: 20
+    accelerator: auto
+    devices: 1
+    precision: 32-true
+    num_sanity_val_steps: 0
+
+# Растяжение по percentiles действует на train, validation и hold-out.
+# train_augmentations — упорядоченный список групп только для train.
+experiments:
+  A:
+    sources: [busi]
+    train_augmentations: []
+    sampling: shuffle
+  B: &all_sources
+    sources: [busi, uclm, busbra]
+    train_augmentations: []
+    sampling: shuffle
+  C: &enhanced
+    <<: *all_sources
+    percentiles: [1, 99]
+    train_augmentations: [d4, photometric]
+  D:
+    <<: *enhanced
+    sampling: balanced_sources
+
+  # E и F по отдельности проверяют два изменения из C.
+  E:
+    <<: *all_sources
+    percentiles: [1, 99]
+  F:
+    <<: *all_sources
+    train_augmentations: [d4, photometric]
+  G:
+    <<: *all_sources
+    train_crop_from:
+      classification: 280
+      segmentation: 384
+  H:
+    <<: *all_sources
+    train_augmentations: [small_affine]
+
+# folds: [] пропускает полное обучение. Все фолды — [0, 1, 2].
+classification:
+  folds: []
+  experiments: [A, B, C, D]
+  metric: macro_f1
+  loss:
+    label_smoothing: 0.0
+
+segmentation:
+  folds: []
+  experiments: [A, B, C, D]
+  metric: dice
+  loss:
+    bce_weight: 1.0
+    dice_weight: 1.0
